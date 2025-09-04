@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>LiteShop — Fast, Responsive, Compatible</title>
+
+<!-- PERFORMANCE: Preload key font with local fallback (no external requests here, using system fonts) -->
+<style>
+/* === Critical, compact CSS (mobile-first). Keep tiny to speed FCP. === */
+:root{--bg:#fff;--fg:#222;--muted:#666;--brand:#2563eb;--brand-2:#1e40af;--ok:#16a34a;--warn:#d97706;--card:#f7f7f8}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0c0f;--fg:#eaeaea;--muted:#a3a3a3;--brand:#60a5fa;--brand-2:#3b82f6;--card:#121419}}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font:500 16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--fg)}
+a{color:inherit}
+.container{max-width:1100px;margin:auto;padding:16px}
+.header{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:1px solid #0001;backdrop-filter:saturate(160%) blur(6px)}
+.nav{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.brand{font-weight:800;letter-spacing:.2px}
+.search{flex:1;display:flex;gap:6px}
+input,select,button{font:inherit}
+.input{flex:1;padding:10px 12px;border:1px solid #0002;border-radius:10px;background:var(--card);color:inherit}
+.btn{padding:10px 14px;border:0;border-radius:10px;background:var(--brand);color:#fff;cursor:pointer}
+.btn:focus-visible,.input:focus{outline:2px solid var(--brand-2);outline-offset:1px}
+.btn.secondary{background:#00000012;color:inherit}
+.badge{background:var(--brand);color:#fff;border-radius:999px;padding:2px 8px;font-size:12px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.select,.range{padding:8px 10px;border:1px solid #0002;border-radius:8px;background:var(--card);color:inherit}
+.products{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.card{border:1px solid #0002;border-radius:14px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}
+.card .imgwrap{aspect-ratio:4/3;background:linear-gradient(135deg,#e5e7eb,#f3f4f6)}
+.card h3{font-size:16px;margin:10px 12px 4px}
+.card p{margin:0 12px 10px;color:var(--muted);font-size:14px}
+.price{margin:0 12px 12px;font-weight:800}
+.actions{margin:0 12px 12px}
+.card .btn{width:100%}
+.gridinfo{display:flex;justify-content:space-between;align-items:center;margin:12px 0;color:var(--muted);font-size:14px}
+.footer{padding:32px 16px;text-align:center;color:var(--muted)}
+/* Cart drawer */
+.drawer{position:fixed;inset:0 0 0 auto;transform:translateX(100%);transition:transform .28s ease;max-width:440px;width:92vw;background:var(--bg);border-left:1px solid #0002;z-index:80;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer header{padding:14px 16px;border-bottom:1px solid #0002;display:flex;justify-content:space-between;align-items:center}
+.drawer main{padding:12px 16px;overflow:auto;flex:1}
+.cart-item{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;margin:10px 0}
+.cart-item img{width:64px;height:48px;object-fit:cover;border-radius:8px}
+.qty{display:flex;gap:6px;align-items:center}
+.small{font-size:13px;color:var(--muted)}
+.total{display:flex;justify-content:space-between;font-weight:800;margin-top:8px}
+.checkout{margin-top:12px}
+.notice{padding:8px 10px;background:#0000000a;border-radius:8px;border:1px dashed #0002}
+@media(min-width:768px){.nav{gap:16px}.products{gap:16px}.card h3{font-size:17px}}
+/* Fallback if CSS Grid unsupported → graceful flex */
+@supports not (display:grid){
+  .products{display:flex;flex-wrap:wrap}
+  .card{width:calc(50% - 8px);margin:4px}
+  @media(min-width:768px){.card{width:calc(33.333% - 10px)}}
+}
+/* Motion safe */
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+</style>
+</head>
+<body>
+<header class="header">
+  <div class="container nav" role="navigation" aria-label="Main">
+    <div class="brand">🛍️ LiteShop</div>
+    <form class="search" role="search" onsubmit="return false">
+      <input id="q" class="input" placeholder="Search products…" inputmode="search" aria-label="Search products"/>
+      <button class="btn" id="btnSearch" type="button" aria-label="Search">Search</button>
+    </form>
+    <button class="btn secondary" id="btnCart" aria-haspopup="dialog" aria-controls="cartDrawer" aria-expanded="false">Cart <span id="cartCount" class="badge" aria-label="items in cart">0</span></button>
+  </div>
+</header>
+
+<main class="container">
+  <section aria-labelledby="filtersTitle">
+    <div class="gridinfo">
+      <h2 id="filtersTitle" style="margin:0">Products</h2>
+      <div class="small" id="resultCount">0 items</div>
+    </div>
+    <div class="toolbar" role="group" aria-label="Filters and sorting">
+      <select id="category" class="select" aria-label="Category">
+        <option value="all">All categories</option>
+        <option>Books</option>
+        <option>Accessories</option>
+        <option>Stationery</option>
+      </select>
+      <select id="price" class="select" aria-label="Price">
+        <option value="all">All prices</option>
+        <option value="low">Below ₹300</option>
+        <option value="mid">₹300–₹700</option>
+        <option value="high">Above ₹700</option>
+      </select>
+      <select id="sort" class="select" aria-label="Sort by">
+        <option value="featured">Featured</option>
+        <option value="price-asc">Price: Low → High</option>
+        <option value="price-desc">Price: High → Low</option>
+        <option value="rating-desc">Rating: High → Low</option>
+      </select>
+      <button id="btnReset" class="btn secondary" type="button">Reset</button>
+    </div>
+  </section>
+
+  <section id="grid" class="products" aria-live="polite" aria-busy="false"></section>
+
+  <p class="small notice" style="margin-top:16px">
+    Tip: Images are <strong>lazy-loaded</strong> for speed. Try scrolling fast — offscreen images won’t download until needed.
+  </p>
+</main>
+
+<!-- Cart Drawer -->
+<aside id="cartDrawer" class="drawer" role="dialog" aria-modal="true" aria-label="Shopping cart">
+  <header>
+    <strong>Cart</strong>
+    <button class="btn secondary" id="btnCloseCart" type="button" aria-label="Close cart">Close</button>
+  </header>
+  <main id="cartItems"></main>
+  <div style="padding:12px 16px;border-top:1px solid #0002">
+    <div class="total"><span>Total</span><span id="cartTotal">₹0</span></div>
+    <button class="btn checkout" type="button" id="btnCheckout">Checkout</button>
+    <p class="small" style="margin-top:8px">Demo only — no real payment.</p>
+  </div>
+</aside>
+
+<footer class="footer">
+  <p>© <span id="yr"></span> LiteShop. Built for speed, responsiveness & compatibility.</p>
+</footer>
+
+<script>
+
+var PRODUCTS=[ /* id, name, cat, price, rating, img (tiny data-URI placeholder) */
+  {id:1,n:"Intro to Algorithms (Lite)",c:"Books",p:699,r:4.8},
+  {id:2,n:"Fountain Pen",c:"Stationery",p:320,r:4.4},
+  {id:3,n:"Wireless Reading Light",c:"Accessories",p:780,r:4.6},
+  {id:4,n:"Notebook — Dotted A5",c:"Stationery",p:210,r:4.1},
+  {id:5,n:"Data Structures Guide",c:"Books",p:499,r:4.5},
+  {id:6,n:"Ergonomic Book Stand",c:"Accessories",p:999,r:4.7},
+  {id:7,n:"Literary Tote Bag",c:"Accessories",p:289,r:4.0},
+  {id:8,n:"Highlighters (Set of 6)",c:"Stationery",p:260,r:4.2},
+  {id:9,n:"Clean JavaScript",c:"Books",p:579,r:4.6},
+  {id:10,n:"Binder Clips (Pack)",c:"Stationery",p:129,r:3.9},
+  {id:11,n:"Blue Light Glasses",c:"Accessories",p:640,r:4.3},
+  {id:12,n:"CSS Secrets Pocketbook",c:"Books",p:349,r:4.2}
+];
+
+// A tiny gray placeholder image as data URI to avoid extra requests (fast!)
+var TINY_PLACEHOLDER='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="%23e5e7eb"/><stop offset="1" stop-color="%23f3f4f6"/></linearGradient></defs><rect width="100%" height="100%" fill="url(%23g)"/></svg>'
+);
+// Simulated "real" image (still data URI but different tone) to visualize lazy load swap.
+function makeIMG(id){
+  var hue= (id*37)%360;
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl('+hue+',70%,80%)"/><stop offset="1" stop-color="hsl('+((hue+40)%360)+',70%,70%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(%23g)"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-size="40" fill="rgba(0,0,0,0.5)">Item #'+id+'</text></svg>'
+  );
+}
+
+// STATE (cart in localStorage for persistence)
+var CART_KEY='liteshop.cart.v1';
+var cart = loadCart();
+function loadCart(){ try{ return JSON.parse(localStorage.getItem(CART_KEY)||'[]'); }catch(e){return []} }
+function saveCart(){ try{ localStorage.setItem(CART_KEY, JSON.stringify(cart)); }catch(e){} }
+function cartCount(){ for(var i=0,t=0;i<cart.length;i++) t+=cart[i].q; return t; }
+function cartTotal(){ for(var i=0,t=0;i<cart.length;i++){ t+=cart[i].q*cart[i].p; } return t; }
+
+// RENDER
+var grid=document.getElementById('grid');
+var resultCount=document.getElementById('resultCount');
+var q=document.getElementById('q'), category=document.getElementById('category'), price=document.getElementById('price'), sort=document.getElementById('sort');
+var btnReset=document.getElementById('btnReset');
+var btnSearch=document.getElementById('btnSearch');
+
+function formatINR(n){ return '₹'+n.toString().replace(/\B(?=(\d{3})+(?!\d))/g,','); }
+
+// Filter + sort pipeline (stable)
+function getFiltered(){
+  var term=(q.value||'').trim().toLowerCase();
+  var list=PRODUCTS.filter(function(p){
+    var catOK = category.value==='all'||p.c===category.value;
+    var priceOK = price.value==='all'||(price.value==='low'&&p.p<300)||(price.value==='mid'&&p.p>=300&&p.p<=700)||(price.value==='high'&&p.p>700);
+    var qOK=!term||p.n.toLowerCase().indexOf(term)>-1;
+    return catOK&&priceOK&&qOK;
+  });
+  var s=sort.value;
+  if(s==='price-asc') list.sort(function(a,b){return a.p-b.p});
+  else if(s==='price-desc') list.sort(function(a,b){return b.p-a.p});
+  else if(s==='rating-desc') list.sort(function(a,b){return b.r-a.r});
+  return list;
+}
+
+// Create product card (with lazy image)
+function cardTemplate(p){
+  var el=document.createElement('article');
+  el.className='card';
+  el.innerHTML='' +
+  '<div class="imgwrap"><img width="400" height="300" loading="lazy" alt="'+escapeHTML(p.n)+'" '+
+    'src="'+TINY_PLACEHOLDER+'" data-src="'+makeIMG(p.id)+'"/></div>'+
+  '<h3>'+escapeHTML(p.n)+'</h3>'+
+  '<p>'+escapeHTML(p.c)+' • ⭐ '+p.r.toFixed(1)+'</p>'+
+  '<div class="price">'+formatINR(p.p)+'</div>'+
+  '<div class="actions"><button class="btn" type="button" data-add="'+p.id+'">Add to cart</button></div>';
+  return el;
+}
+
+function render(){
+  grid.setAttribute('aria-busy','true');
+  // Use DocumentFragment for fewer reflows
+  var frag=document.createDocumentFragment();
+  var items=getFiltered();
+  for(var i=0;i<items.length;i++) frag.appendChild(cardTemplate(items[i]));
+  grid.innerHTML='';
+  grid.appendChild(frag);
+  resultCount.textContent=items.length+' item'+(items.length!==1?'s':'');
+  lazyPrep(); // apply lazy loader to new images
+  grid.setAttribute('aria-busy','false');
+}
+render();
+
+// Accessible search and filter controls
+btnSearch.addEventListener('click',render,{passive:true});
+q.addEventListener('keydown',function(e){ if(e.key==='Enter'){ render(); } },{passive:true});
+category.addEventListener('change',render,{passive:true});
+price.addEventListener('change',render,{passive:true});
+sort.addEventListener('change',render,{passive:true});
+btnReset.addEventListener('click',function(){
+  q.value='';category.value='all';price.value='all';sort.value='featured';render();
+},{passive:true});
+
+// Global (delegated) Add-to-cart (fewer listeners → better perf)
+grid.addEventListener('click',function(e){
+  var id = e.target && e.target.getAttribute('data-add');
+  if(!id) return;
+  id=+id;
+  var prod=PRODUCTS.filter(function(p){return p.id===id})[0];
+  if(!prod) return;
+  var item = cart.filter(function(c){return c.id===id})[0];
+  if(item) item.q+=1; else cart.push({id:id,n:prod.n,p:prod.p,q:1,img:makeIMG(id)});
+  saveCart(); updateCartUI(true);
+},{passive:true});
+
+/* === CART UI === */
+var btnCart=document.getElementById('btnCart'), drawer=document.getElementById('cartDrawer'),
+    btnCloseCart=document.getElementById('btnCloseCart'), cartItems=document.getElementById('cartItems'),
+    cartTotalEl=document.getElementById('cartTotal'), cartCountEl=document.getElementById('cartCount'),
+    btnCheckout=document.getElementById('btnCheckout');
+
+function openCart(){ drawer.classList.add('open'); btnCart.setAttribute('aria-expanded','true'); drawer.focus(); }
+function closeCart(){ drawer.classList.remove('open'); btnCart.setAttribute('aria-expanded','false'); }
+btnCart.addEventListener('click',openCart,{passive:true});
+btnCloseCart.addEventListener('click',closeCart,{passive:true});
+drawer.addEventListener('keydown',function(e){ if(e.key==='Escape') closeCart(); },{passive:true});
+
+function updateCartUI(open){
+  cartCountEl.textContent=cartCount();
+  cartItems.innerHTML='';
+  if(!cart.length){ cartItems.innerHTML='<p class="small">Your cart is empty.</p>'; cartTotalEl.textContent=formatINR(0); if(open) openCart(); return; }
+  var frag=document.createDocumentFragment();
+  for(var i=0;i<cart.length;i++){
+    var c=cart[i], row=document.createElement('div'); row.className='cart-item';
+    row.innerHTML='' +
+      '<img alt="" src="'+(c.img||TINY_PLACEHOLDER)+'" loading="lazy"/>'+
+      '<div><div>'+escapeHTML(c.n)+'</div><div class="small">'+formatINR(c.p)+'</div></div>'+
+      '<div class="qty">'+
+        '<button class="btn secondary" type="button" data-dec="'+c.id+'">−</button>'+
+        '<span aria-live="polite">'+c.q+'</span>'+
+        '<button class="btn secondary" type="button" data-inc="'+c.id+'">+</button>'+
+      '</div>';
+    frag.appendChild(row);
+  }
+  cartItems.appendChild(frag);
+  cartTotalEl.textContent=formatINR(cartTotal());
+  if(open) openCart();
+}
+updateCartUI(false);
+
+cartItems.addEventListener('click',function(e){
+  var id; if(id=e.target.getAttribute('data-inc')){ adjust(+id,1); }
+  else if(id=e.target.getAttribute('data-dec')){ adjust(+id,-1); }
+},{passive:true});
+
+function adjust(id,delta){
+  for(var i=0;i<cart.length;i++){ if(cart[i].id===id){ cart[i].q+=delta; if(cart[i].q<=0){ cart.splice(i,1); } break; } }
+  saveCart(); updateCartUI(false); updateCartUI(); cartCountEl.textContent=cartCount();
+}
+
+btnCheckout.addEventListener('click',function(){
+  alert('This is a demo checkout. Your '+cartCount()+' item(s) total '+formatINR(cartTotal())+'.');
+},{passive:true});
+
+/* === LAZY LOADING: use native `loading="lazy"` when available; fallback to IntersectionObserver; final fallback: scroll listener === */
+var io=null;
+function lazyPrep(){
+  var imgs=grid.querySelectorAll('img[data-src]');
+  if('loading' in HTMLImageElement.prototype){
+    // Native lazy: swap immediately (browser delays fetching)
+    for(var i=0;i<imgs.length;i++){ imgs[i].src=imgs[i].getAttribute('data-src'); imgs[i].removeAttribute('data-src'); }
+    return;
+  }
+  if('IntersectionObserver' in window){
+    if(!io) io=new IntersectionObserver(function(entries,o){
+      for(var j=0;j<entries.length;j++){
+        var it=entries[j]; if(it.isIntersecting){ var im=it.target; im.src=im.getAttribute('data-src'); im.removeAttribute('data-src'); o.unobserve(im); }
+      }
+    },{rootMargin:'200px'});
+    for(var k=0;k<imgs.length;k++) io.observe(imgs[k]);
+  }else{
+    // Very old browsers: throttled scroll handler
+    var throttled=false;
+    function scan(){
+      if(throttled) return; throttled=true;
+      setTimeout(function(){ throttled=false; var wh=window.innerHeight, st=window.pageYOffset;
+        for(var i=0;i<imgs.length;i++){
+          var im=imgs[i]; if(!im || !im.getBoundingClientRect) continue;
+          var rect=im.getBoundingClientRect(), top=rect.top+st; if(top<st+wh+300){ im.src=im.getAttribute('data-src'); im.removeAttribute('data-src'); }
+        }
+      },200);
+    }
+    window.addEventListener('scroll',scan,{passive:true}); window.addEventListener('resize',scan,{passive:true}); scan();
+  }
+}
+
+/* === RESPONSIVENESS: debounced re-render on resize to keep it light === */
+var rTO; window.addEventListener('resize',function(){ clearTimeout(rTO); rTO=setTimeout(function(){ /* could recompute density */ },120); },{passive:true});
+
+/* === ACCESSIBILITY & COMPAT === */
+function escapeHTML(s){ return (s+'').replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])}); }
+
+// YEAR
+document.getElementById('yr').textContent=new Date().getFullYear();
+
+</script>
+</body>
+</html>
